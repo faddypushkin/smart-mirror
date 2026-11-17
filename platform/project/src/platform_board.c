@@ -13,6 +13,7 @@
 #include <arch_spi.h>
 
 #include <sensors/sht2x.h>
+#include <sensors/bmp280.h>
 
 #include <platform_display.h>
 
@@ -30,6 +31,7 @@ static struct arch_uart_port uart0 = { .nr = 0, .baud = 115200 };
 
 static struct arch_i2c_adapter i2c1 = { .nr = 1 };
 static struct sensors_sht2x sht = { .client.adap = &i2c1 };
+static struct sensors_bmp280 bmp280 = { .client.adap = &i2c1 };
 
 struct arch_spi_controller spi0 = { .nr = 0 };
 struct st7789 display = { 	.dev = {
@@ -48,7 +50,7 @@ void board_run(void)
 	if (step < 10000)
 		return;
 
-	platform_display_run(&display, &sht);
+	platform_display_run(&display, &sht, &bmp280);
 
 	step = 0;
 	gpio_core_pin_toggle(&led);
@@ -60,15 +62,18 @@ bool board_init(void)
 	gpio_core_pin_config(&led, 9, GPIO_CORE_FLAG_DIR_OUT);
 
 	arch_gpio_init(&gpio1);
-	gpio_core_pin_config(&display_res, 11, GPIO_CORE_FLAG_DIR_OUT);
-	gpio_core_pin_config(&display_dc, 10, GPIO_CORE_FLAG_DIR_OUT);
-	gpio_core_pin_config(&display_cs, 9, GPIO_CORE_FLAG_DIR_OUT);
-	gpio_core_pin_config(&display_bl, 8, GPIO_CORE_FLAG_DIR_OUT);
+	gpio_core_pin_config(&display_res, 8, GPIO_CORE_FLAG_DIR_OUT);
+	gpio_core_pin_config(&display_dc, 9, GPIO_CORE_FLAG_DIR_OUT);
+	gpio_core_pin_config(&display_cs, 10, GPIO_CORE_FLAG_DIR_OUT);
+	gpio_core_pin_config(&display_bl, 15, GPIO_CORE_FLAG_DIR_OUT);
 
 	arch_uart_init(&uart0);
 
 	arch_i2c_init(&i2c1);
 	sensors_sht2x_init(&sht, SENSORS_SHT2X_HOLD);
+	int ret = sensors_bmp280_init(&bmp280);
+	if (ret < 0)
+		return false;
 
 	arch_spi_init(&spi0);
 	platform_display_init(&display);
