@@ -49,18 +49,21 @@ struct sensors_bmp280 {
 	char					*name;
 	struct i2c_client		client;
 
-    uint16_t dig_T1;
-    int16_t dig_T2;
-    int16_t dig_T3;
-    uint16_t dig_P1;
-    int16_t dig_P2;
-    int16_t dig_P3;
-    int16_t dig_P4;
-    int16_t dig_P5;
-    int16_t dig_P6;
-    int16_t dig_P7;
-    int16_t dig_P8;
-    int16_t dig_P9;
+	uint16_t	dig_T1;
+	int16_t		dig_T2;
+	int16_t		dig_T3;
+
+	uint16_t	dig_P1;
+	int16_t		dig_P2;
+	int16_t		dig_P3;
+	int16_t		dig_P4;
+	int16_t		dig_P5;
+	int16_t		dig_P6;
+	int16_t		dig_P7;
+	int16_t		dig_P8;
+	int16_t		dig_P9;
+
+	int32_t		t_fine;
 };
 
 struct sensors_bmp280_temp {
@@ -68,8 +71,16 @@ struct sensors_bmp280_temp {
 	uint8_t	decimal;
 };
 
-int sensors_bmp280_get_temp(struct sensors_bmp280 *dev,
-							struct sensors_bmp280_temp *temp);
+struct sensors_bmp280_pres {
+	int32_t	integer;
+	uint8_t	decimal;
+};
+
+int sensors_bmp280_get_temp(struct sensors_bmp280 *dev, struct sensors_bmp280_temp *temp);
+
+int sensors_bmp280_get_pres_hp(struct sensors_bmp280 *dev, struct sensors_bmp280_pres *pres);
+
+int sensors_bmp280_get_pres_mmhg(struct sensors_bmp280 *dev);
 
 int sensors_bmp280_init(struct sensors_bmp280 *dev);
 

@@ -67,22 +67,22 @@ static int sensors_bmp280_read_calibration_data(struct sensors_bmp280 *dev)
 		return ret;
 
 
-    // Parse calibration data
-    dev->dig_T1 = (uint16_t)(calib_data[1] << 8 | calib_data[0]);
-    dev->dig_T2 = (int16_t)(calib_data[3] << 8 | calib_data[2]);
-    dev->dig_T3 = (int16_t)(calib_data[5] << 8 | calib_data[4]);
+	// Parse calibration data
+	dev->dig_T1 = (uint16_t)(calib_data[1] << 8 | calib_data[0]);
+	dev->dig_T2 = (int16_t)(calib_data[3] << 8 | calib_data[2]);
+	dev->dig_T3 = (int16_t)(calib_data[5] << 8 | calib_data[4]);
 
-    dev->dig_P1 = (uint16_t)(calib_data[7] << 8 | calib_data[6]);
-    dev->dig_P2 = (int16_t)(calib_data[9] << 8 | calib_data[8]);
-    dev->dig_P3 = (int16_t)(calib_data[11] << 8 | calib_data[10]);
-    dev->dig_P4 = (int16_t)(calib_data[13] << 8 | calib_data[12]);
-    dev->dig_P5 = (int16_t)(calib_data[15] << 8 | calib_data[14]);
-    dev->dig_P6 = (int16_t)(calib_data[17] << 8 | calib_data[16]);
-    dev->dig_P7 = (int16_t)(calib_data[19] << 8 | calib_data[18]);
-    dev->dig_P8 = (int16_t)(calib_data[21] << 8 | calib_data[20]);
-    dev->dig_P9 = (int16_t)(calib_data[23] << 8 | calib_data[22]);
+	dev->dig_P1 = (uint16_t)(calib_data[7] << 8 | calib_data[6]);
+	dev->dig_P2 = (int16_t)(calib_data[9] << 8 | calib_data[8]);
+	dev->dig_P3 = (int16_t)(calib_data[11] << 8 | calib_data[10]);
+	dev->dig_P4 = (int16_t)(calib_data[13] << 8 | calib_data[12]);
+	dev->dig_P5 = (int16_t)(calib_data[15] << 8 | calib_data[14]);
+	dev->dig_P6 = (int16_t)(calib_data[17] << 8 | calib_data[16]);
+	dev->dig_P7 = (int16_t)(calib_data[19] << 8 | calib_data[18]);
+	dev->dig_P8 = (int16_t)(calib_data[21] << 8 | calib_data[20]);
+	dev->dig_P9 = (int16_t)(calib_data[23] << 8 | calib_data[22]);
 
-    return ret;
+	return ret;
 }
 
 // Set Configuration Function
@@ -109,7 +109,7 @@ static int sensors_bmp280_set_configuration(struct sensors_bmp280 *dev, bmp280_o
 		return ret;
 	HAL_ProgramDelayMs(10);
 
-    // Write to CONFIG register
+	// Write to CONFIG register
 	ret = sensors_bmp280_write_register(dev, BMP280_REG_CONFIG, config);
 	if (ret < 0)
 		return ret;
@@ -135,12 +135,9 @@ static int sensors_bmp280_read_raw(struct sensors_bmp280 *dev, int32_t *temp_raw
 	return 0;
 }
 
-/* Bosch fixed-point compensation: returns temperature in 0.01 °C,
- * updates dev->t_fine, required for pressure compensation. */
-static int32_t sensors_bmp280_compensate_temp(struct sensors_bmp280 *dev,
-											  int32_t adc_t)
+static void sensors_bmp280_update_t_fine(struct sensors_bmp280 *dev, int32_t adc_t)
 {
-	int32_t var1, var2, t;
+	int32_t var1, var2;
 
 	var1 = ((((adc_t >> 3) - ((int32_t)dev->dig_T1 << 1))) *
 				((int32_t)dev->dig_T2)) >> 11;
@@ -148,14 +145,10 @@ static int32_t sensors_bmp280_compensate_temp(struct sensors_bmp280 *dev,
 		  ((adc_t >> 4) - ((int32_t)dev->dig_T1))) >> 12) *
 		((int32_t)dev->dig_T3)) >> 14;
 
-	//dev->t_fine = var1 + var2;
-	t = ((var1 + var2) * 5 + 128) >> 8;
-
-	return t;
+	dev->t_fine = var1 + var2;
 }
 
-int sensors_bmp280_get_temp(struct sensors_bmp280 *dev,
-							struct sensors_bmp280_temp *temp)
+int sensors_bmp280_get_temp(struct sensors_bmp280 *dev, struct sensors_bmp280_temp *temp)
 {
 	int32_t adc_p, adc_t, raw;
 	int ret;
@@ -164,13 +157,75 @@ int sensors_bmp280_get_temp(struct sensors_bmp280 *dev,
 	if (ret)
 		return ret;
 
-	raw = sensors_bmp280_compensate_temp(dev, adc_t);
-	
+	sensors_bmp280_update_t_fine(dev, adc_t);
+	raw = (dev->t_fine * 5 + 128) >> 8;
 
 	temp->integer = raw / 100;
 	temp->decimal = raw % 100;
 
 	return 0;
+}
+
+static int32_t sensors_bmp280_compensate_pres(struct sensors_bmp280 *dev, int32_t adc_p)
+{
+	int64_t var1, var2, p;
+
+	var1 = (int64_t)dev->t_fine - 128000;
+
+	var2 = var1 * var1 * dev->dig_P6
+	       + (var1 * dev->dig_P5) * 131072
+	       + ((int64_t)dev->dig_P4) * 34359738368LL;
+
+	var1 = ((var1 * var1 * dev->dig_P3) >> 8) +
+	       ((var1 * dev->dig_P2) * 4096);
+	var1 = (((((int64_t)1 << 47) + var1) *
+	         dev->dig_P1) >> 33);
+
+	if (var1 == 0)
+		return 0;
+
+	p = ((((1048576 - adc_p) * 2147483648LL) - var2) * 3125) / var1;
+
+	var1 = ((int64_t)dev->dig_P9 *
+	        (p >> 13) * (p >> 13)) >> 25;
+	var2 = ((int64_t)dev->dig_P8 * p) >> 19;
+
+	p = ((p + var1 + var2) >> 8) +
+	    ((int64_t)dev->dig_P7 * 16);
+
+	/* Результат исходного алгоритма имеет формат Q24.8 */
+	return (int32_t)(p >> 8);
+}
+
+int sensors_bmp280_get_pres_hp(struct sensors_bmp280 *dev, struct sensors_bmp280_pres *pres)
+{
+	int32_t adc_p, adc_t, raw;
+	int ret;
+
+	ret = sensors_bmp280_read_raw(dev, &adc_t, &adc_p);
+	if (ret)
+		return ret;
+
+	sensors_bmp280_update_t_fine(dev, adc_t);
+	raw = sensors_bmp280_compensate_pres(dev, adc_p);
+
+	pres->integer = raw / 100;
+	pres->decimal = raw % 100;
+
+	return 0;
+}
+
+int sensors_bmp280_get_pres_mmhg(struct sensors_bmp280 *dev)
+{
+	int32_t adc_p, adc_t, raw;
+	int ret;
+
+	ret = sensors_bmp280_read_raw(dev, &adc_t, &adc_p);
+	if (ret)
+		return ret;
+
+	sensors_bmp280_update_t_fine(dev, adc_t);
+	return (sensors_bmp280_compensate_pres(dev, adc_p) * 1000) / 133322;
 }
 
 int sensors_bmp280_init(struct sensors_bmp280 *dev)
