@@ -27,6 +27,8 @@ static struct gpio_pin display_dc  = { .chip = &gpio1 };
 static struct gpio_pin display_cs  = { .chip = &gpio1 };
 static struct gpio_pin display_bl  = { .chip = &gpio1 };
 
+static struct gpio_pin i2c_pull_up  = { .chip = &gpio1 };
+
 static struct arch_uart_port uart0 = { .nr = 0, .baud = 115200 };
 
 static struct arch_i2c_adapter i2c1 = { .nr = 1 };
@@ -62,18 +64,19 @@ bool board_init(void)
 	gpio_core_pin_config(&led, 9, GPIO_CORE_FLAG_DIR_OUT);
 
 	arch_gpio_init(&gpio1);
+	gpio_core_pin_config(&display_bl, 7, GPIO_CORE_FLAG_DIR_OUT);
 	gpio_core_pin_config(&display_res, 8, GPIO_CORE_FLAG_DIR_OUT);
 	gpio_core_pin_config(&display_dc, 9, GPIO_CORE_FLAG_DIR_OUT);
 	gpio_core_pin_config(&display_cs, 10, GPIO_CORE_FLAG_DIR_OUT);
-	gpio_core_pin_config(&display_bl, 15, GPIO_CORE_FLAG_DIR_OUT);
+
+	gpio_core_pin_config(&i2c_pull_up, 15, GPIO_CORE_FLAG_DIR_OUT);
+	gpio_core_pin_set(&i2c_pull_up, 1);
 
 	arch_uart_init(&uart0);
 
 	arch_i2c_init(&i2c1);
 	sensors_sht2x_init(&sht, SENSORS_SHT2X_HOLD);
-	int ret = sensors_bmp280_init(&bmp280);
-	if (ret < 0)
-		return false;
+	sensors_bmp280_init(&bmp280);
 
 	arch_spi_init(&spi0);
 	platform_display_init(&display);
